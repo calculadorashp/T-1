@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TECNLAB - Acelerómetro Gráfico Autónomo</title>
+    
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="icon.png">
+    <meta name="theme-color" content="#1e293b">
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="icon.png">
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --accent-blue: #3b82f6;
+            --accent-green: #10b981;
+            --accent-red: #ef4444;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 550px;
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            border: 1px solid var(--border-color);
+        }
+
+        .header-brand {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 15px;
+            border-bottom: 2px solid var(--border-color);
+            padding-bottom: 15px;
+        }
+
+        .header-brand img {
+            height: 60px;
+            width: auto;
+            object-fit: contain;
+        }
+
+        .header-text h1 { font-size: 18px; letter-spacing: 0.5px; }
+        .header-text p { font-size: 10px; color: var(--accent-blue); font-weight: bold; letter-spacing: 1px; }
+
+        .status-bar {
+            background: #64748b; color: white; text-align: center; padding: 10px;
+            border-radius: 8px; font-size: 12px; font-weight: bold; margin-bottom: 15px;
+            text-transform: uppercase;
+        }
+        .status-bar.recording { background: var(--accent-red); animation: pulse 1.5s infinite; }
+
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+
+        .form-group { margin-bottom: 15px; }
+        label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+        select { width: 100%; padding: 10px; background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-main); font-size: 14px; }
+
+        .graph-frame {
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 12px;
+        }
+        .graph-title {
+            font-size: 12px; font-weight: bold; font-family: monospace; margin-bottom: 6px;
+            display: flex; justify-content: space-between;
+        }
+        .graph-title.ew { color: #38bdf8; }
+        .graph-title.ns { color: #ef4444; }
+        .graph-title.ud { color: #10b981; }
+        
+        canvas { width: 100% !important; height: 100px !important; }
+
+        .counter-box {
+            text-align: center; font-size: 13px; color: var(--text-muted); margin-bottom: 15px;
+            background: rgba(0,0,0,0.1); padding: 8px; border-radius: 6px;
+        }
+        .counter-box span { color: var(--accent-green); font-weight: bold; font-family: monospace; }
+
+        .control-panel { display: flex; flex-direction: column; gap: 10px; }
+        .btn {
+            width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 14px;
+            font-weight: bold; cursor: pointer; color: white; transition: background 0.2s;
+        }
+        .btn-cal { background: #64748b; }
+        .btn-start { background: var(--accent-green); }
+        .btn-stop { background: var(--accent-red); }
+        .btn-save { background: var(--accent-blue); }
+        .btn-save:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+
+        .footer { text-align: center; margin-top: 15px; font-size: 10px; color: var(--text-muted); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header-brand">
+        <img src="LOGO-TECN.png" alt="TECNLAB LOGO">
+        <div class="header-text">
+            <h1>TECNLAB SISMÓGRAFO</h1>
+            <p>ACELERÓMETRO AUTÓNOMO DIGITAL</p>
+        </div>
+    </div>
+
+    <div id="statusBar" class="status-bar">SISTEMA EN ESPERA - REQUIERE CALIBRACIÓN</div>
+
+    <div class="form-group">
+        <label for="intervalSelect">Frecuencia de Muestreo:</label>
+        <select id="intervalSelect">
+            <option value="0.01">100 Hz (Δt = 0.01 s) - Norma E.030</option>
+            <option value="0.005">200 Hz (Δt = 0.005 s)</option>
+        </select>
+    </div>
+
+    <div class="graph-frame">
+        <div class="graph-title ew"><span>EW (Eje X) - Transversal</span><span id="valX">0.000 cm/s²</span></div>
+        <canvas id="chartEW"></canvas>
+    </div>
+
+    <div class="graph-frame">
+        <div class="graph-title ns"><span>NS (Eje Y) - Longitudinal</span><span id="valY">0.000 cm/s²</span></div>
+        <canvas id="chartNS"></canvas>
+    </div>
+
+    <div class="graph-frame">
+        <div class="graph-title ud"><span>UD (Eje Z) - Vertical</span><span id="valZ">0.000 cm/s²</span></div>
+        <canvas id="chartUD"></canvas>
+    </div>
+
+    <div class="counter-box">Muestras capturadas: <span id="sampleCount">0</span></div>
+
+    <div class="control-panel">
+        <button id="btnCalibrate" class="btn btn-cal">⚖️ 1. CALIBRAR SENSOR EN CERO</button>
+        <button id="btnStart" class="btn btn-start" style="display:none;">▶ 2. START GRABACIÓN</button>
+        <button id="btnStop" class="btn btn-stop" style="display:none;">■ STOP</button>
+        <button id="btnSave" class="btn btn-save" disabled>💾 SAVE AS (.TXT)</button>
+    </div>
+
+    <div class="footer">TECN INGENIERÍA & CONSULTORÍA © 2026<br>Unidades: cm/s² (Gal)</div>
+</div>
+
+<script>
+    let recording = false;
+    let dataBuffer = [];
+    let startTime = 0;
+    let currentInterval = 0.01;
+    let timerId = null;
+    let modoSimulado = true;
+
+    let currentX = 0, currentY = 0, currentZ = 0;
+    let rawX = 0, rawY = 0, rawZ = 0;
+    let offsetX = 0, offsetY = 0, offsetZ = 0;
+
+    const maxPuntos = 50;
+    let etiquetas = Array(maxPuntos).fill('');
+
+    const statusBar = document.getElementById('statusBar');
+    const btnCalibrate = document.getElementById('btnCalibrate');
+    const btnStart = document.getElementById('btnStart');
+    const btnStop = document.getElementById('btnStop');
+    const btnSave = document.getElementById('btnSave');
+    const intervalSelect = document.getElementById('intervalSelect');
+    const sampleCountEl = document.getElementById('sampleCount');
+
+    function crearDataset(color, label) {
+        return {
+            type: 'line',
+            data: {
+                labels: etiquetas,
+                datasets: [{
+                    label: label,
+                    data: Array(maxPuntos).fill(0),
+                    borderColor: color,
+                    borderWidth: 1.5,
+                    pointRadius: 0,
+                    fill: false,
+                    tension: 0.1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { display: false },
+                    y: { grid: { color: '#334155' }, ticks: { color: '#94a3b8', font: { size: 9 } }, suggestedMin: -10, suggestedMax: 10 }
+                },
+                animation: false
+            }
+        };
+    }
+
+    const chartEW = new Chart(document.getElementById('chartEW').getContext('2d'), crearDataset('#38bdf8', 'EW'));
+    const chartNS = new Chart(document.getElementById('chartNS').getContext('2d'), crearDataset('#ef4444', 'NS'));
+    const chartUD = new Chart(document.getElementById('chartUD').getContext('2d'), crearDataset('#10b981', 'UD'));
+
+    if ('DeviceMotionEvent' in window) {
+        window.addEventListener('devicemotion', (event) => {
+            let acc = event.acceleration;
+            let accG = event.accelerationIncludingGravity;
+
+            if (acc && acc.x !== null) {
+                rawX = acc.x * 100;
+                rawY = acc.y * 100;
+                rawZ = acc.z * 100;
+                modoSimulado = false;
+            } else if (accG) {
+                rawX = (accG.x || 0) * 100;
+                rawY = (accG.y || 0) * 100;
+                rawZ = (accG.z || 0) * 100;
+                modoSimulado = false;
+            }
+            
+            currentX = rawX - offsetX;
+            currentY = rawY - offsetY;
+            currentZ = rawZ - offsetZ;
+
+            document.getElementById('valX').textContent = currentX.toFixed(3) + " cm/s²";
+            document.getElementById('valY').textContent = currentY.toFixed(3) + " cm/s²";
+            document.getElementById('valZ').textContent = currentZ.toFixed(3) + " cm/s²";
+        });
+    }
+
+    btnCalibrate.addEventListener('click', () => {
+        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+            DeviceMotionEvent.requestPermission().catch(console.error);
+        }
+        statusBar.textContent = "CALIBRANDO... DEJE EL DISPOSITIVO FIJO";
+        setTimeout(() => {
+            offsetX = rawX;
+            offsetY = rawY;
+            offsetZ = rawZ;
+            statusBar.textContent = "CALIBRACIÓN COMPLETA. DISPOSITIVO EN CERO.";
+            btnCalibrate.style.display = 'none';
+            btnStart.style.display = 'block';
+        }, 1500); 
+    });
+
+    btnStart.addEventListener('click', () => {
+        recording = true;
+        dataBuffer = [];
+        currentInterval = parseFloat(intervalSelect.value);
+        
+        intervalSelect.disabled = true;
+        btnStart.style.display = 'none';
+        btnStop.style.display = 'block';
+        btnSave.disabled = true;
+        
+        statusBar.textContent = modoSimulado ? "● GRABANDO (MODO SIMULADO)" : "● GRABANDO DATOS EN VIVO";
+        statusBar.className = "status-bar recording";
+
+        startTime = performance.now();
+        let expectedTime = performance.now() + (currentInterval * 1000);
+
+        function tick() {
+            if (!recording) return;
+            let now = performance.now();
+            let t = (now - startTime) / 1000;
+
+            if (modoSimulado) {
+                currentX = Math.sin(t * 6) * 12 + (Math.random() - 0.5) * 2;
+                currentY = Math.cos(t * 4) * 10 + (Math.random() - 0.5) * 2;
+                currentZ = Math.sin(t * 10) * 6 + (Math.random() - 0.5) * 1;
+            }
+
+            pushData(chartEW, currentX);
+            pushData(chartNS, currentY);
+            pushData(chartUD, currentZ);
+
+            let fila = `${t.toFixed(3)}\t${currentX.toFixed(3)}\t${currentY.toFixed(3)}\t${currentZ.toFixed(3)}`;
+            dataBuffer.push(fila);
+            sampleCountEl.textContent = dataBuffer.length;
+
+            let drift = now - expectedTime;
+            expectedTime += currentInterval * 1000;
+            timerId = setTimeout(tick, Math.max(0, (currentInterval * 1000) - drift));
+        }
+        timerId = setTimeout(tick, currentInterval * 1000);
+    });
+
+    function pushData(chart, val) {
+        chart.data.datasets[0].data.push(val);
+        chart.data.datasets[0].data.shift();
+        chart.update('none'); 
+    }
+
+    btnStop.addEventListener('click', () => {
+        recording = false;
+        clearTimeout(timerId);
+        intervalSelect.disabled = false;
+        btnStart.style.display = 'block';
+        btnStop.style.display = 'none';
+        if (dataBuffer.length > 0) btnSave.disabled = false;
+        statusBar.textContent = "SISTEMA EN ESPERA";
+        statusBar.className = "status-bar";
+    });
+
+    btnSave.addEventListener('click', () => {
+        if (dataBuffer.length === 0) return;
+
+        let txtContenido = "% REGISTRO ACELEROGRAFICO DIGITAL - TECN INGENIERIA & CONSULTORIA\n";
+        txtContenido += `% Origen: Captura Autónoma Remota (HTTPS Hostinger PWA)\n`;
+        txtContenido += `% Frecuencia: ${1/currentInterval} Hz (dt = ${currentInterval} s)\n`;
+        txtContenido += "% Unidades: Tiempo en (s) | Componentes en (cm/s2 - Gales)\n";
+        txtContenido += "% Columnas estructuradas:\n";
+        txtContenido += "% T (s) \t EW (cm/s2) \t NS (cm/s2) \t UD (cm/s2)\n";
+        txtContenido += "% -----------------------------------------------------\n";
+        txtContenido += dataBuffer.join("\n");
+
+        const blob = new Blob([txtContenido], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        
+        const timestamp = new Date().toISOString().slice(0,19).replace(/[:T]/g, "-");
+        link.download = `TECNLAB_REG_${timestamp}.txt`;
+        
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    });
+
+    // --- REGISTRO DEL SERVICE WORKER ---
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('./sw.js')
+                .then(reg => console.log('Service Worker de TECNLAB activo', reg))
+                .catch(err => console.error('Error registrando Service Worker:', err));
+        });
+    }
+</script>
+</body>
+</html>
